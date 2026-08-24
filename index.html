@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Video Timer Overlay Pro</title>
+
+  <style>
+    :root{
+      --bg:#000000;
+      --timer:#ffffff;
+      --panel:rgba(15,15,15,.96);
+      --border:rgba(255,255,255,.16);
+      --overlay-x:50%;
+      --overlay-y:50%;
+      --overlay-scale:1;
+    }
+
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#fff;font-family:Arial,Helvetica,sans-serif}
+    body{min-height:100dvh}
+    button,input,select{font:inherit}
+    button{cursor:pointer;touch-action:manipulation}
+    input,select{width:100%;min-height:42px;border-radius:8px;border:1px solid #3c3c3c;background:#111;color:#fff;padding:6px;outline:none;font-weight:800}
+    input[type="number"]{text-align:center}
+    input[type="range"]{padding:0}
+
+    #togglePanel{
+      position:fixed;
+      top:max(12px,env(safe-area-inset-top));
+      right:max(12px,env(safe-area-inset-right));
+      z-index:1001;
+      width:50px;height:50px;border-radius:50%;
+      border:1px solid rgba(255,255,255,.25);
+      background:rgba(20,20,20,.82);
+      color:#fff;font-size:24px;
+      display:flex;align-items:center;justify-content:center;
+      backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+      transition:.2s ease;
+    }
+
+    body.clean-mode #togglePanel{opacity:.08}
+    body.clean-mode #togglePanel:hover,
+    body.clean-mode #togglePanel:active{opacity:1}
+
+    #controlPanel{
+      position:fixed;top:0;left:0;right:0;z-index:1000;
+      max-height:72dvh;overflow:auto;
+      padding:max(12px,env(safe-area-inset-top)) max(74px,env(safe-area-inset-right)) 14px max(12px,env(safe-area-inset-left));
+      background:var(--panel);
+      border-bottom:1px solid var(--border);
+      backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);
+      transform:translateY(0);
+      transition:transform .32s ease;
+    }
+    #controlPanel.closed{transform:translateY(-110%)}
+
+    .panel-inner{
+      max-width:1100px;margin:auto;
+      display:grid;grid-template-columns:repeat(6,minmax(110px,1fr));
+      gap:9px;
+    }
+    .group{display:flex;flex-direction:column;gap:5px}
+    .group label{font-size:11px;color:#bbb;font-weight:900;text-transform:uppercase;letter-spacing:.6px}
+    .time-row{display:flex;gap:6px}
+    .actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:3px}
+    .btn{min-height:44px;border:none;border-radius:9px;color:#fff;font-size:13px;font-weight:900;text-transform:uppercase}
+    #startBtn{background:#0a8a48}
+    #pauseBtn{background:#b97700}
+    #resetBtn{background:#aa2130}
+    #soundBtn{background:#242424}
+    #cleanBtn{background:#2159aa}
+
+    #stage{
+      position:fixed;inset:0;
+      display:flex;align-items:center;justify-content:center;
+      padding:max(15px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(15px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));
+      background:var(--bg);
+    }
+
+    #overlay{
+      position:absolute;
+      left:var(--overlay-x);
+      top:var(--overlay-y);
+      transform:translate(-50%,-50%) scale(var(--overlay-scale));
+      transform-origin:center;
+      width:min(95vw,1100px);
+      max-width:95vw;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      transition:left .18s ease,top .18s ease,transform .18s ease,opacity .18s ease;
+    }
+    #overlay.hidden{opacity:0;pointer-events:none}
+
+    .style{display:none;width:100%;align-items:center;justify-content:center;text-align:center}
+    .style.active{display:flex}
+
+    .digital{
+      font-family:"Arial Black",Impact,Arial,sans-serif;
+      color:var(--timer);
+      font-size:clamp(5rem,27vw,22rem);
+      font-weight:900;line-height:.86;letter-spacing:-.06em;
+      font-variant-numeric:tabular-nums;white-space:nowrap;
+      text-shadow:0 0 2px currentColor,0 0 12px rgba(255,255,255,.12);
+    }
+
+    .scoreboard{
+      min-width:min(92vw,1000px);padding:clamp(20px,5vw,55px);
+      border:clamp(4px,1vw,9px) solid var(--timer);
+      border-radius:20px;color:var(--timer);
+      box-shadow:0 0 12px currentColor,0 0 35px currentColor,inset 0 0 20px currentColor;
+      background:rgba(0,0,0,.9)
+    }
+    .score-label{font-family:Impact,"Arial Black",sans-serif;font-size:clamp(1rem,3vw,2rem);letter-spacing:.2em;margin-bottom:8px}
+    .score-number{font-family:Impact,"Arial Black",sans-serif;font-size:clamp(5rem,23vw,19rem);line-height:.88;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+    .circle-wrap{
+      position:relative;width:min(82vmin,720px);height:min(82vmin,720px);
+      display:flex;align-items:center;justify-content:center
+    }
+    .circle-wrap svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+    .track{fill:none;stroke:rgba(255,255,255,.12);stroke-width:10}
+    .progress{fill:none;stroke:var(--timer);stroke-width:13;stroke-linecap:round;filter:drop-shadow(0 0 6px currentColor)}
+    .circle-number{color:var(--timer);font-family:"Arial Black",Impact,sans-serif;font-size:clamp(3rem,16vmin,10rem);font-weight:900;white-space:nowrap}
+
+    .flip-container{display:flex;align-items:center;justify-content:center;gap:clamp(7px,2.5vw,25px);color:var(--timer)}
+    .flip-unit{display:flex;gap:clamp(3px,.8vw,10px)}
+    .flip-card{
+      position:relative;width:clamp(58px,15vw,190px);height:clamp(90px,23vw,280px);
+      display:flex;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;
+      background:linear-gradient(to bottom,#222 0%,#181818 49.7%,#050505 50%,#111 50.3%,#1b1b1b 100%);
+      border:1px solid #353535;box-shadow:0 6px 18px rgba(0,0,0,.8),inset 0 1px rgba(255,255,255,.08)
+    }
+    .flip-card::after{content:"";position:absolute;top:50%;left:0;right:0;height:2px;background:#000}
+    .flip-digit{font-family:Impact,"Arial Black",sans-serif;color:var(--timer);font-size:clamp(4.2rem,19vw,15rem);line-height:1;font-weight:900}
+    .flip-separator{font-family:Impact,"Arial Black",sans-serif;font-size:clamp(4rem,16vw,13rem)}
+    .flip-card.animate{animation:flipPulse .28s ease}
+    @keyframes flipPulse{0%{transform:perspective(700px) rotateX(0)}45%{transform:perspective(700px) rotateX(-13deg)}100%{transform:perspective(700px) rotateX(0)}}
+
+    .analog-layout{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%}
+    .analog-clock{
+      position:relative;width:min(68vmin,620px);aspect-ratio:1/1;border-radius:50%;
+      background:radial-gradient(circle at 50% 45%,#fff 0%,#f5f3ed 70%,#d7d4cd 100%);
+      border:clamp(12px,2.2vmin,30px) solid #111;
+      box-shadow:0 0 0 6px #262626,0 0 0 9px #090909,0 16px 40px rgba(0,0,0,.6),inset 0 0 20px rgba(0,0,0,.14)
+    }
+    .clock-face{position:absolute;inset:0;border-radius:50%}
+    .number{
+      position:absolute;left:50%;top:50%;
+      font-family:"Arial Black",Arial,sans-serif;
+      font-size:clamp(1.2rem,5.6vmin,4.2rem);font-weight:900;color:#222;
+      transform:translate(-50%,-50%) rotate(var(--angle)) translateY(calc(-1 * min(24.5vmin,220px))) rotate(calc(-1 * var(--angle)))
+    }
+    .tick{
+      position:absolute;left:50%;top:50%;
+      width:2px;height:3.5%;background:#222;
+      transform:translate(-50%,-50%) rotate(var(--angle)) translateY(calc(-1 * min(31vmin,278px)));
+      transform-origin:center center
+    }
+    .tick.major{width:5px;height:5%}
+    .hand{position:absolute;left:50%;bottom:50%;transform-origin:50% 100%;border-radius:999px}
+    .hour-hand{width:clamp(8px,1.4vmin,14px);height:24%;background:#202020;z-index:4}
+    .minute-hand{width:clamp(7px,1.1vmin,12px);height:34%;background:#202020;z-index:5}
+    .second-hand{width:clamp(2px,.4vmin,4px);height:39%;background:#c51f31;z-index:6}
+    .second-hand::after{content:"";position:absolute;left:50%;top:100%;width:100%;height:22%;background:#c51f31;transform:translateX(-50%)}
+    .center-pin{
+      position:absolute;left:50%;top:50%;width:clamp(16px,3vmin,28px);height:clamp(16px,3vmin,28px);
+      background:#d32132;border:3px solid #6b0e18;border-radius:50%;transform:translate(-50%,-50%);z-index:10;box-shadow:0 0 0 3px #202020
+    }
+    .analog-digital{font-family:"Arial Black",Impact,sans-serif;color:var(--timer);font-size:clamp(2.5rem,9vw,6rem);line-height:1;font-variant-numeric:tabular-nums}
+
+    .finished{animation:blink .65s steps(2,start) infinite}
+    .finished,.finished *{color:#ff0000!important}
+    .finished.scoreboard{border-color:#ff0000!important;box-shadow:0 0 15px red,0 0 45px red,inset 0 0 25px red}
+    @keyframes blink{0%,45%{opacity:1}46%,100%{opacity:.15}}
+
+    .status-pill{
+      position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);
+      z-index:850;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.18);border-radius:999px;
+      padding:7px 12px;font-size:12px;font-weight:800;backdrop-filter:blur(6px)
+    }
+    body.clean-mode .status-pill{display:none}
+
+    @media(max-width:820px){
+      .panel-inner{grid-template-columns:repeat(2,1fr)}
+      .actions{grid-template-columns:repeat(2,1fr)}
+      #controlPanel{max-height:78dvh}
+    }
+
+    @media(orientation:landscape){
+      .analog-layout{flex-direction:row;gap:5vw}
+      .analog-clock{width:min(72vh,52vw)}
+      .digital{font-size:min(31vw,55vh)}
+    }
+  </style>
+</head>
+
+<body>
+  <button id="togglePanel" aria-label="Mostrar u ocultar configuración">⚙</button>
+
+  <section id="controlPanel">
+    <div class="panel-inner">
+
+      <div class="group">
+        <label>Tiempo inicial</label>
+        <div class="time-row">
+          <input id="minutes" type="number" min="0" max="999" value="2" inputmode="numeric">
+          <input id="seconds" type="number" min="0" max="59" value="0" inputmode="numeric">
+        </div>
+      </div>
+
+      <div class="group">
+        <label>Inicio diferido (seg)</label>
+        <input id="delaySeconds" type="number" min="0" max="60" value="0" inputmode="numeric">
+      </div>
+
+      <div class="group">
+        <label>Duración visible (seg)</label>
+        <input id="visibleSeconds" type="number" min="0" max="9999" value="0" inputmode="numeric">
+      </div>
+
+      <div class="group">
+        <label>Estilo</label>
+        <select id="styleSelect">
+          <option value="digital">Digital Minimalista</option>
+          <option value="sports">Marcador Deportivo</option>
+          <option value="circle">Progreso Circular</option>
+          <option value="flip">Retro Flip Clock</option>
+          <option value="analog">Reloj Analógico</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Formato</label>
+        <select id="formatSelect">
+          <option value="free">Pantalla completa</option>
+          <option value="9:16">9:16 Vertical</option>
+          <option value="16:9">16:9 Horizontal</option>
+          <option value="1:1">1:1 Cuadrado</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Posición</label>
+        <select id="positionSelect">
+          <option value="center">Centro</option>
+          <option value="top-left">Arriba izquierda</option>
+          <option value="top-right">Arriba derecha</option>
+          <option value="bottom-left">Abajo izquierda</option>
+          <option value="bottom-right">Abajo derecha</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Tamaño</label>
+        <input id="sizeRange" type="range" min="35" max="140" value="100">
+      </div>
+
+      <div class="group">
+        <label>Fondo</label>
+        <select id="backgroundSelect">
+          <option value="#000000">Negro puro</option>
+          <option value="#00FF00">Verde croma</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Color</label>
+        <select id="colorSelect">
+          <option value="#FFFFFF">Blanco</option>
+          <option value="#FFFF00">Amarillo</option>
+          <option value="#FF0000">Rojo</option>
+          <option value="#00FF00">Verde</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Volumen Tic-Toc</label>
+        <input id="volume" type="range" min="0" max="100" value="55">
+      </div>
+
+      <div class="group">
+        <label>Segundero</label>
+        <select id="secondHandMode">
+          <option value="step">Paso por segundo</option>
+          <option value="smooth">Movimiento suave</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <label>Al terminar</label>
+        <select id="finishMode">
+          <option value="blink">Parpadear en rojo</option>
+          <option value="hide">Ocultar reloj</option>
+          <option value="stay">Quedar en 00:00</option>
+        </select>
+      </div>
+
+      <div class="actions">
+        <button id="startBtn" class="btn">▶ Iniciar</button>
+        <button id="pauseBtn" class="btn">Ⅱ Pausar</button>
+        <button id="resetBtn" class="btn">↻ Reiniciar</button>
+        <button id="soundBtn" class="btn">🔊 Tic-Toc ON</button>
+        <button id="cleanBtn" class="btn">🎬 Modo limpio</button>
+      </div>
+
+    </div>
+  </section>
+
+  <main id="stage">
+    <div id="overlay">
+
+      <section id="digitalStyle" class="style active">
+        <div id="digitalNumber" class="digital">02:00</div>
+      </section>
+
+      <section id="sportsStyle" class="style">
+        <div id="scoreboard" class="scoreboard">
+          <div class="score-label">TIME</div>
+          <div id="scoreNumber" class="score-number">02:00</div>
+        </div>
+      </section>
+
+      <section id="circleStyle" class="style">
+        <div id="circleWrap" class="circle-wrap">
+          <svg viewBox="0 0 200 200">
+            <circle class="track" cx="100" cy="100" r="90"></circle>
+            <circle id="circleProgress" class="progress" cx="100" cy="100" r="90"></circle>
+          </svg>
+          <div id="circleNumber" class="circle-number">02:00</div>
+        </div>
+      </section>
+
+      <section id="flipStyle" class="style">
+        <div id="flipContainer" class="flip-container">
+          <div class="flip-unit">
+            <div class="flip-card"><div id="fm1" class="flip-digit">0</div></div>
+            <div class="flip-card"><div id="fm2" class="flip-digit">2</div></div>
+          </div>
+          <div class="flip-separator">:</div>
+          <div class="flip-unit">
+            <div class="flip-card"><div id="fs1" class="flip-digit">0</div></div>
+            <div class="flip-card"><div id="fs2" class="flip-digit">0</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="analogStyle" class="style">
+        <div id="analogLayout" class="analog-layout">
+          <div class="analog-clock">
+            <div id="clockFace" class="clock-face"></div>
+            <div id="hourHand" class="hand hour-hand"></div>
+            <div id="minuteHand" class="hand minute-hand"></div>
+            <div id="secondHand" class="hand second-hand"></div>
+            <div class="center-pin"></div>
+          </div>
+          <div id="analogNumber" class="analog-digital">02:00</div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <div id="statusPill" class="status-pill">Listo</div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const root = document.documentElement;
+    const body = document.body;
+    const panel = document.getElementById("controlPanel");
+    const overlay = document.getElementById("overlay");
+    const statusPill = document.getElementById("statusPill");
+    const togglePanelBtn = document.getElementById("togglePanel");
+
+    const minutesInput = document.getElementById("minutes");
+    const secondsInput = document.getElementById("seconds");
+    const delaySecondsInput = document.getElementById("delaySeconds");
+    const visibleSecondsInput = document.getElementById("visibleSeconds");
+    const styleSelect = document.getElementById("styleSelect");
+    const formatSelect = document.getElementById("formatSelect");
+    const positionSelect = document.getElementById("positionSelect");
+    const sizeRange = document.getElementById("sizeRange");
+    const backgroundSelect = document.getElementById("backgroundSelect");
+    const colorSelect = document.getElementById("colorSelect");
+    const volumeControl = document.getElementById("volume");
+    const secondHandMode = document.getElementById("secondHandMode");
+    const finishMode = document.getElementById("finishMode");
+
+    const startBtn = document.getElementById("startBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const cleanBtn = document.getElementById("cleanBtn");
+
+    const digitalNumber = document.getElementById("digitalNumber");
+    const scoreNumber = document.getElementById("scoreNumber");
+    const scoreboard = document.getElementById("scoreboard");
+    const circleWrap = document.getElementById("circleWrap");
+    const circleNumber = document.getElementById("circleNumber");
+    const circleProgress = document.getElementById("circleProgress");
+    const flipContainer = document.getElementById("flipContainer");
+    const fm1 = document.getElementById("fm1");
+    const fm2 = document.getElementById("fm2");
+    const fs1 = document.getElementById("fs1");
+    const fs2 = document.getElementById("fs2");
+    const flipCards = [...document.querySelectorAll(".flip-card")];
+    const analogLayout = document.getElementById("analogLayout");
+    const analogNumber = document.getElementById("analogNumber");
+    const hourHand = document.getElementById("hourHand");
+    const minuteHand = document.getElementById("minuteHand");
+    const secondHand = document.getElementById("secondHand");
+    const clockFace = document.getElementById("clockFace");
+
+    const styles = {
+      digital: document.getElementById("digitalStyle"),
+      sports: document.getElementById("sportsStyle"),
+      circle: document.getElementById("circleStyle"),
+      flip: document.getElementById("flipStyle"),
+      analog: document.getElementById("analogStyle")
+    };
+
+    const radius = 90;
+    const circumference = 2 * Math.PI * radius;
+    circleProgress.style.strokeDasharray = circumference;
+
+    let totalMs = 120000;
+    let remainingMs = totalMs;
+    let running = false;
+    let waitingDelay = false;
+    let endTimestamp = 0;
+    let delayEndTimestamp = 0;
+    let startTimestamp = 0;
+    let animationId = null;
+    let previousSecond = null;
+    let previousFlip = "0200";
+    let soundEnabled = true;
+    let audioContext = null;
+    let tickState = false;
+    let cleanMode = false;
+    let scheduledVisibleMs = 0;
+
+    function clamp(v,min,max){ return Math.min(Math.max(v,min),max); }
+
+    function configuredMs(){
+      let m = parseInt(minutesInput.value,10) || 0;
+      let s = parseInt(secondsInput.value,10) || 0;
+      m = clamp(m,0,999);
+      s = clamp(s,0,59);
+      minutesInput.value = m;
+      secondsInput.value = s;
+      return ((m*60)+s)*1000;
+    }
+
+    function format(ms){
+      const totalSeconds = Math.max(0,Math.ceil(ms/1000));
+      const m = Math.floor(totalSeconds/60);
+      const s = totalSeconds % 60;
+      return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+    }
+
+    function createAnalogFace(){
+      const numbers=[12,1,2,3,4,5,6,7,8,9,10,11];
+      numbers.forEach((number,index)=>{
+        const el=document.createElement("div");
+        el.className="number";
+        el.textContent=number;
+        el.style.setProperty("--angle",(index*30)+"deg");
+        clockFace.appendChild(el);
+      });
+
+      for(let i=0;i<60;i++){
+        const tick=document.createElement("div");
+        tick.className="tick"+(i%5===0?" major":"");
+        tick.style.setProperty("--angle",(i*6)+"deg");
+        clockFace.appendChild(tick);
+      }
+    }
+
+    function initAudio(){
+      if(!audioContext){
+        audioContext=new (window.AudioContext||window.webkitAudioContext)();
+      }
+      if(audioContext.state==="suspended") audioContext.resume();
+    }
+
+    function playTick(){
+      if(!soundEnabled || !audioContext) return;
+      const osc=audioContext.createOscillator();
+      const gain=audioContext.createGain();
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.type="triangle";
+      osc.frequency.value=tickState?720:1050;
+      const volume=Number(volumeControl.value)/100;
+      const now=audioContext.currentTime;
+      gain.gain.setValueAtTime(.0001,now);
+      gain.gain.exponentialRampToValueAtTime(Math.max(.001,volume*.22),now+.003);
+      gain.gain.exponentialRampToValueAtTime(.0001,now+.065);
+      osc.start(now);
+      osc.stop(now+.07);
+      tickState=!tickState;
+    }
+
+    function clearFinished(){
+      [digitalNumber,scoreboard,circleWrap,flipContainer,analogLayout].forEach(el=>el.classList.remove("finished"));
+      overlay.classList.remove("hidden");
+    }
+
+    function applyFinish(){
+      if(finishMode.value==="hide"){
+        overlay.classList.add("hidden");
+        return;
+      }
+      if(finishMode.value==="blink"){
+        [digitalNumber,scoreboard,circleWrap,flipContainer,analogLayout].forEach(el=>el.classList.add("finished"));
+      }
+    }
+
+    function updateCircle(){
+      const ratio=totalMs>0?clamp(remainingMs/totalMs,0,1):0;
+      circleProgress.style.strokeDashoffset=circumference*(1-ratio);
+    }
+
+    function updateFlip(text){
+      const value=text.replace(":","").padStart(4,"0").slice(-4);
+      const digits=[fm1,fm2,fs1,fs2];
+      digits.forEach((digit,index)=>{
+        if(value[index]!==previousFlip[index]){
+          flipCards[index].classList.remove("animate");
+          void flipCards[index].offsetWidth;
+          flipCards[index].classList.add("animate");
+        }
+        digit.textContent=value[index];
+      });
+      previousFlip=value;
+    }
+
+    function updateAnalog(){
+      const elapsedMs=Math.max(0,totalMs-remainingMs);
+      const elapsedSeconds=elapsedMs/1000;
+
+      let secAngle;
+      if(secondHandMode.value==="step"){
+        secAngle=(Math.floor(elapsedSeconds)%60)*6;
+      }else{
+        secAngle=(elapsedSeconds%60)*6;
+      }
+
+      const minuteAngle=((elapsedSeconds/60)%60)*6;
+      const hourAngle=((elapsedSeconds/3600)%12)*30;
+
+      secondHand.style.transform=`translateX(-50%) rotate(${secAngle}deg)`;
+      minuteHand.style.transform=`translateX(-50%) rotate(${minuteAngle}deg)`;
+      hourHand.style.transform=`translateX(-50%) rotate(${hourAngle}deg)`;
+    }
+
+    function render(){
+      const text=format(remainingMs);
+      digitalNumber.textContent=text;
+      scoreNumber.textContent=text;
+      circleNumber.textContent=text;
+      analogNumber.textContent=text;
+      updateCircle();
+      updateAnalog();
+
+      const wholeSecond=Math.ceil(remainingMs/1000);
+      if(wholeSecond!==previousSecond){
+        if(previousSecond!==null && running && !waitingDelay && remainingMs>0) playTick();
+        updateFlip(text);
+        previousSecond=wholeSecond;
+      }
+
+      if(remainingMs<=0) applyFinish();
+    }
+
+    function setStatus(text){ statusPill.textContent=text; }
+
+    function timerLoop(){
+      if(!running) return;
+
+      const now=performance.now();
+
+      if(waitingDelay){
+        const delayRemaining=Math.max(0,delayEndTimestamp-now);
+        setStatus("Comienza en "+Math.ceil(delayRemaining/1000)+" s");
+        overlay.classList.add("hidden");
+
+        if(delayRemaining<=0){
+          waitingDelay=false;
+          startTimestamp=performance.now();
+          endTimestamp=startTimestamp+remainingMs;
+          overlay.classList.remove("hidden");
+          setStatus("Grabando overlay");
+        }
+        animationId=requestAnimationFrame(timerLoop);
+        return;
+      }
+
+      remainingMs=Math.max(0,endTimestamp-now);
+
+      if(scheduledVisibleMs>0){
+        const elapsedVisible=now-startTimestamp;
+        if(elapsedVisible>=scheduledVisibleMs){
+          overlay.classList.add("hidden");
+          running=false;
+          cancelAnimationFrame(animationId);
+          setStatus("Overlay finalizado");
+          return;
+        }
+      }
+
+      render();
+
+      if(remainingMs<=0){
+        remainingMs=0;
+        running=false;
+        render();
+        setStatus("Finalizado");
+        cancelAnimationFrame(animationId);
+        return;
+      }
+
+      animationId=requestAnimationFrame(timerLoop);
+    }
+
+    function start(){
+      initAudio();
+      clearFinished();
+
+      if(running) return;
+
+      if(remainingMs<=0){
+        totalMs=configuredMs();
+        remainingMs=totalMs;
+      }
+
+      if(remainingMs<=0){
+        render();
+        return;
+      }
+
+      const delayMs=(parseFloat(delaySecondsInput.value)||0)*1000;
+      scheduledVisibleMs=(parseFloat(visibleSecondsInput.value)||0)*1000;
+
+      panel.classList.add("closed");
+      body.classList.add("clean-mode");
+
+      running=true;
+      previousSecond=null;
+
+      if(delayMs>0){
+        waitingDelay=true;
+        delayEndTimestamp=performance.now()+delayMs;
+        overlay.classList.add("hidden");
+      }else{
+        waitingDelay=false;
+        startTimestamp=performance.now();
+        endTimestamp=startTimestamp+remainingMs;
+        overlay.classList.remove("hidden");
+        setStatus("Grabando overlay");
+      }
+
+      cancelAnimationFrame(animationId);
+      animationId=requestAnimationFrame(timerLoop);
+    }
+
+    function pause(){
+      if(!running) return;
+
+      if(waitingDelay){
+        running=false;
+        waitingDelay=false;
+        overlay.classList.remove("hidden");
+        setStatus("Pausado");
+        cancelAnimationFrame(animationId);
+        return;
+      }
+
+      remainingMs=Math.max(0,endTimestamp-performance.now());
+      running=false;
+      cancelAnimationFrame(animationId);
+      render();
+      setStatus("Pausado");
+    }
+
+    function reset(){
+      running=false;
+      waitingDelay=false;
+      cancelAnimationFrame(animationId);
+      clearFinished();
+      totalMs=configuredMs();
+      remainingMs=totalMs;
+      previousSecond=null;
+      previousFlip=format(remainingMs).replace(":","").padStart(4,"0").slice(-4);
+      scheduledVisibleMs=0;
+      setStatus("Listo");
+      render();
+    }
+
+    function changeStyle(){
+      Object.values(styles).forEach(el=>el.classList.remove("active"));
+      styles[styleSelect.value].classList.add("active");
+    }
+
+    function applyPosition(){
+      const map={
+        "center":["50%","50%"],
+        "top-left":["20%","22%"],
+        "top-right":["80%","22%"],
+        "bottom-left":["20%","78%"],
+        "bottom-right":["80%","78%"]
+      };
+      const pos=map[positionSelect.value]||map.center;
+      root.style.setProperty("--overlay-x",pos[0]);
+      root.style.setProperty("--overlay-y",pos[1]);
+    }
+
+    function applySize(){
+      root.style.setProperty("--overlay-scale",(Number(sizeRange.value)/100).toString());
+    }
+
+    function applyFormat(){
+      const format=formatSelect.value;
+      const stage=document.getElementById("stage");
+
+      if(format==="9:16"){
+        stage.style.paddingLeft="12vw";
+        stage.style.paddingRight="12vw";
+      }else if(format==="16:9"){
+        stage.style.paddingTop="6vh";
+        stage.style.paddingBottom="6vh";
+      }else if(format==="1:1"){
+        stage.style.padding="12vmin";
+      }else{
+        stage.style.padding="";
+      }
+    }
+
+    function togglePanel(){
+      panel.classList.toggle("closed");
+    }
+
+    function toggleCleanMode(){
+      cleanMode=!cleanMode;
+      body.classList.toggle("clean-mode",cleanMode);
+      panel.classList.toggle("closed",cleanMode);
+      cleanBtn.textContent=cleanMode?"🛠 Mostrar controles":"🎬 Modo limpio";
+    }
+
+    function updateSettings(){
+      if(running) return;
+      totalMs=configuredMs();
+      remainingMs=totalMs;
+      previousSecond=null;
+      clearFinished();
+      render();
+    }
+
+    startBtn.addEventListener("click",start);
+    pauseBtn.addEventListener("click",pause);
+    resetBtn.addEventListener("click",reset);
+    togglePanelBtn.addEventListener("click",togglePanel);
+    cleanBtn.addEventListener("click",toggleCleanMode);
+
+    minutesInput.addEventListener("change",updateSettings);
+    secondsInput.addEventListener("change",updateSettings);
+
+    styleSelect.addEventListener("change",changeStyle);
+    positionSelect.addEventListener("change",applyPosition);
+    sizeRange.addEventListener("input",applySize);
+    formatSelect.addEventListener("change",applyFormat);
+
+    backgroundSelect.addEventListener("change",()=>{
+      root.style.setProperty("--bg",backgroundSelect.value);
+    });
+
+    colorSelect.addEventListener("change",()=>{
+      root.style.setProperty("--timer",colorSelect.value);
+    });
+
+    soundBtn.addEventListener("click",()=>{
+      initAudio();
+      soundEnabled=!soundEnabled;
+      soundBtn.textContent=soundEnabled?"🔊 Tic-Toc ON":"🔇 Tic-Toc OFF";
+    });
+
+    document.getElementById("stage").addEventListener("dblclick",togglePanel);
+
+    document.addEventListener("visibilitychange",()=>{
+      if(document.visibilityState==="visible" && running && !waitingDelay){
+        remainingMs=Math.max(0,endTimestamp-performance.now());
+        render();
+      }
+    });
+
+    createAnalogFace();
+    changeStyle();
+    applyPosition();
+    applySize();
+    applyFormat();
+    reset();
+  })();
+  </script>
+</body>
+</html>
